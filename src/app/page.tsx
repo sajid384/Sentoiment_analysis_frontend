@@ -1,103 +1,105 @@
-import Image from "next/image";
+"use client";
+import { useState } from "react";
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [texts, setTexts] = useState("");      // user input (text or multiple)
+  const [sentiment, setSentiment] = useState(""); // labels (for accuracy check)
+  const [result, setResult] = useState("");
+  const [loading, setLoading] = useState(false);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  const handleSubmit = async () => {
+    setLoading(true);
+    setResult("");
+
+    try {
+      // agar single line input hai → predict sentiment
+      if (texts.trim() && !sentiment.trim()) {
+        const res = await fetch("http://127.0.0.1:5000/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: texts.trim() }),
+        });
+
+        const data = await res.json();
+        if (res.ok && data.sentiment) {
+          setResult(`Predicted Sentiment: ${data.sentiment}`);
+        } else {
+          setResult(`Error: ${data.error || "Unexpected response"}`);
+        }
+      }
+
+      // agar multiple texts aur sentiments hain → accuracy check
+      else if (texts.trim() && sentiment.trim()) {
+        const textsArr = texts.split("\n").map((t) => t.trim()).filter(Boolean);
+        const sentimentArr = sentiment.split("\n").map((s) => s.trim()).filter(Boolean);
+
+        const res = await fetch("http://127.0.0.1:5000/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texts: textsArr, sentiment: sentimentArr }),
+        });
+
+        const data = await res.json();
+        if (res.ok && data.accuracy !== undefined) {
+          setResult(`Model Accuracy: ${data.accuracy}%`);
+        } else {
+          setResult(`Error: ${data.error || "Unexpected response"}`);
+        }
+      }
+
+      else {
+        setResult("Please provide text (for prediction) or text + sentiment (for accuracy).");
+      }
+
+    } catch (err) {
+      setResult("API error (server not reachable)");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-50 p-6 space-y-6">
+      <h1 className="text-2xl font-bold mb-4">Sentiment Analysis</h1>
+
+      <div className="w-full max-w-md p-4 border rounded-lg bg-white shadow space-y-3">
+        <h2 className="text-lg font-semibold mb-2">Enter Input</h2>
+
+        {/* Texts */}
+        <textarea
+          value={texts}
+          onChange={(e) => setTexts(e.target.value)}
+          placeholder="Enter text (or multiple texts, one per line)"
+          className="w-full h-24 border p-2 rounded-lg"
+        />
+
+        {/* Labels (optional) */}
+        <textarea
+          value={sentiment}
+          onChange={(e) => setSentiment(e.target.value)}
+          placeholder="Enter labels (one per line, e.g., positive/negative)"
+          className="w-full h-24 border p-2 rounded-lg"
+        />
+
+        <button
+          onClick={handleSubmit}
+          disabled={loading || !texts.trim()}
+          className="mt-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+        >
+          {loading ? "Processing..." : "Submit"}
+        </button>
+      </div>
+
+      {/* Result */}
+      {result && (
+        <div className="mt-6 text-lg font-semibold">
+          {result.startsWith("Predicted") || result.startsWith("Model") ? (
+            <span className="text-green-600">{result}</span>
+          ) : (
+            <span className="text-red-600">{result}</span>
+          )}
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      )}
     </div>
   );
 }
